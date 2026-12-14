@@ -11,7 +11,7 @@ import time
 
 from .delivery import decide
 from .fleet import Lane, Rex
-from .inputs import parse
+from .inputs import fields, parse, token
 from .state import inbox_path
 from .watch import Event, Inbox
 
@@ -41,7 +41,8 @@ def parser() -> argparse.ArgumentParser:
     watch = groups.add_parser("watch", help="local durable events")
     commands = watch.add_subparsers(dest="action", required=True)
     commands.add_parser("init").add_argument("--self", dest="identity", required=True)
-    commands.add_parser("ingest", help="read one event from stdin")
+    ingest = commands.add_parser("ingest", help="read one event from stdin")
+    ingest.add_argument("--expect-thread", help="read a thread/event envelope and ignore other threads")
     commands.add_parser("path", help="show the resolved inbox directory")
     commands.add_parser("pending")
     brief = commands.add_parser("brief", help="group pending events by lane and commit")
@@ -108,7 +109,14 @@ def dispatch(args: argparse.Namespace) -> None:
         if args.action == "init":
             emit({"self": inbox.identity})
         elif args.action == "ingest":
-            emit({"added": inbox.ingest([Event.read(parse(sys.stdin.read()))], time.time())})
+            data = parse(sys.stdin.read())
+            if args.expect_thread is not None:
+                envelope = fields(data, "thread event")
+                if token(envelope["thread"]) != token(args.expect_thread):
+                    emit({"added": 0, "ignored": "foreign-thread"})
+                    return
+                data = envelope["event"]
+            emit({"added": inbox.ingest([Event.read(data)], time.time())})
         elif args.action == "brief":
             queue = parse(args.queue.read_text(encoding="utf-8")) if args.queue else []
             emit(inbox.brief(time.time(), queue))
