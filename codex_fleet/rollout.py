@@ -26,17 +26,23 @@ def previous(home: Path, worktree: Path, rollout: Path | None) -> Session:
              sorted((home / "sessions").rglob("rollout-*.jsonl"),
                     key=lambda p: (p.stat().st_mtime_ns, p), reverse=True))
     for path in paths:
-        with path.open(encoding="utf-8") as log:
+        with path.open("rb") as log:
             try:
                 first = json.loads(log.readline())
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, UnicodeDecodeError):
                 continue
             meta = first.get("payload", {})
             if first.get("type") != "session_meta" or meta.get("cwd") != str(worktree):
                 continue
             mode = report = None
             for number, line in enumerate(log, 2):
-                record = json.loads(line)
+                try:
+                    record = json.loads(line)
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    # A writer may still be appending the last record, even mid-codepoint.
+                    if line.endswith(b"\n"):
+                        raise
+                    break
                 kind, data = record.get("type"), record.get("payload", {})
                 if kind == "turn_context":
                     policy = data.get("sandbox_policy")

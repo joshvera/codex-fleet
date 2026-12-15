@@ -25,6 +25,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(tomllib.loads(text)["permissions"]["fleet-1"]["filesystem"],
                          {str(root): "write"})
 
+    @patch.object(sys, "platform", "darwin")
     def test_rule_pins_interpreter_script_roots_limits_and_separator(self):
         root = self.root / 'quoted "path"'
         root.mkdir()
@@ -46,6 +47,8 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(sandbox[:3], ["/usr/bin/sandbox-exec", "-D", f"ROOT0={root}"])
         self.assertIn("(deny network*)", sandbox[4])
         self.assertNotIn(str(root), sandbox[4])
+        self.assertIn('(literal "/dev/null")', sandbox[4])
+        self.assertIn('(regex #"^/dev/tty[^/]*$")', sandbox[4])
         with self.assertRaises(ValueError):
             guard.seatbelt([root], ["-p", "(allow default)"])
 
@@ -87,6 +90,10 @@ class GuardTests(unittest.TestCase):
         with self.assertRaises(ProcessLookupError):
             os.kill(int(pidfile.read_text()), 0)
 
+    def test_non_macos_cannot_emit_an_allow_rule(self):
+        with patch.object(sys, "platform", "linux"), self.assertRaisesRegex(ValueError, "macOS"):
+            guard.prefix_rule(Path(sys.executable), Path(guard.__file__), [self.root], guard.Limits())
+
     def test_non_macos_refuses_before_execution(self):
         with patch.object(sys, "platform", "linux"), self.assertRaisesRegex(ValueError, "macOS"):
             guard.run([self.root], guard.Limits(), ["true"])
@@ -99,7 +106,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(probe.returncode, 0, probe.stderr)
         allowed = self.root / "build"
         allowed.mkdir()
-        command = ["/bin/sh", "-c", 'touch "$1/ok" && ! touch "$2/bad"', "sh",
+        command = ["/bin/sh", "-c", 'echo guarded >/dev/null && touch "$1/ok" && ! touch "$2/bad"', "sh",
                    str(allowed), str(self.root)]
         self.assertEqual(subprocess.call(guard.seatbelt([allowed], command)), 0)
         self.assertTrue((allowed / "ok").exists())

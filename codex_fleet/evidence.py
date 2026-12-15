@@ -106,7 +106,7 @@ def verify(record: object) -> dict:
     return {"action": "bundle-verified", "parent": parent, "head": head}
 
 
-def verify_handoff(record: object) -> dict:
+def verify_handoff(record: object, *, branch_prefix: str | None = None) -> dict:
     """Check operator-selected origin, or fall back to isolated bundle verification."""
     if not isinstance(record, dict):
         raise ValueError("expected a handoff object")
@@ -123,6 +123,10 @@ def verify_handoff(record: object) -> dict:
     branch = value["branch"]
     if not isinstance(branch, str) or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9._/-]*", branch):
         raise ValueError("invalid branch")
+    if branch == "main":
+        raise ValueError("main is not a lane branch")
+    if branch_prefix is not None and (not branch_prefix or not branch.startswith(branch_prefix)):
+        raise ValueError("branch does not match the required prefix")
     root = Path.cwd()
     ref = f"refs/heads/{branch}"
     git(root, "check-ref-format", ref)

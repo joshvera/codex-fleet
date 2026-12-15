@@ -268,6 +268,20 @@ else:
         self.assertEqual(self.cli(*cmd, "--write")["preview"][-4:], ["resume", "old-id", "-p", profile])
         self.cli(*cmd, "--rollout", str(other), code=2)
 
+    def test_restart_ignores_only_a_partial_last_rollout_record(self):
+        self.cli("fleet", "create", "engine")
+        log = self.root / "rollout.jsonl"
+        meta = dict(type="session_meta", payload=dict(cwd=str(self.lane), id="session"))
+        context = dict(type="turn_context", payload=dict(sandbox_policy=dict(type="read-only")))
+        complete = (json.dumps(meta) + "\n" + json.dumps(context) + "\n").encode()
+        cmd = ("fleet", "restart", "engine", "--session", "s", "--rollout", str(log), "--preview")
+        for tail in [b'{"type":', b'{"message":"\xf0\x9f']:
+            log.write_bytes(complete + tail)
+            self.assertEqual(self.cli(*cmd)["preview"][-4:], ["resume", "session", "-s", "read-only"])
+            self.assertNotIn("resume", self.cli(*cmd, "--write")["preview"])
+        log.write_bytes(complete + b'{"type":\n')
+        self.assertEqual(self.cli(*cmd, code=2)["action"], "hold")
+
     def test_launch_rejects_invalid_overrides_before_rex(self):
         self.cli("fleet", "create", "engine")
         (self.root / "window").write_text("open('rex-called', 'w').close()")
@@ -416,6 +430,8 @@ else:
         (self.root / "policy").write_text(json.dumps(policy))
         (self.root / "handoff").write_text("HANDOFF " + json.dumps(record))
         cmd = ("delivery", "engine", "policy", "status", "--handoff", "handoff")
+        self.assertIn("prefix", self.cli(*cmd, "--branch-prefix", "team/", code=2)["error"])
+        cmd += ("--branch-prefix", "fleet/")
         for review, action in [(None, "request-review"),
                                (dict(reviewer="peer", verdict="READY", head="0"*40), "hold"),
                                (dict(reviewer="peer", verdict="READY", head=self.head), "operator-decision")]:
@@ -426,3 +442,17 @@ else:
                  "commit", "--allow-empty", "-m", "advance")
         self.git("push", "origin", "HEAD:refs/heads/fleet/engine")
         self.assertIn("tip", self.cli(*cmd, code=2)["error"])
+
+    def test_handoff_rejects_main_and_checks_optional_prefix(self):
+        remote = self.root.parent / "origin.git"
+        self.git("clone", "--bare", str(self.root), str(remote))
+        self.git("-C", str(remote), "update-ref", "refs/heads/main", self.head)
+        self.git("-C", str(remote), "update-ref", "refs/heads/topic/work", self.head)
+        self.git("remote", "add", "origin", str(remote))
+        result = self.cli("check-handoff", data=dict(branch="main", head=self.head), code=2)
+        self.assertIn("main", result["error"])
+        topic = dict(branch="topic/work", head=self.head)
+        self.assertIn("prefix", self.cli("check-handoff", "--branch-prefix", "team/",
+                                         data=topic, code=2)["error"])
+        self.assertEqual(self.cli("check-handoff", "--branch-prefix", "topic/",
+                                  data=topic)["action"], "branch-verified")

@@ -81,7 +81,8 @@ same worktree. It finds the most recently modified matching rollout under
 with the stored sandbox. **Codex resume keeps a read-only sandbox even with
 a writable profile.** For a read-only session, `restart --write` starts a
 fresh Codex with the lane profile and a continuation prompt pointing to
-the JSONL and last report line. It leaves edits intact. Unknown or
+the JSONL and last report line. It leaves edits intact. Fleet ignores a
+truncated final record but stops on malformed completed records. Unknown or
 unrestricted sessions require an explicit launch.
 
 `fleet create --full-access` writes a profile that turns the sandbox off for
@@ -147,7 +148,8 @@ through the final `--`, followed by the build command and its arguments.
 The rule pins isolated Python, the script, the roots and the limits.
 Only the guard runs outside the lane sandbox. Seatbelt denies network and
 restricts child writes to the specified roots (repeat `--write-root` as
-needed). Other platforms refuse execution.
+needed), `/dev/null` and `/dev/tty*`. Other platforms refuse both rule
+generation and execution.
 
 Use consistent slot counts across lanes. The guard checks pressure and disk
 before admitting work, samples process-tree RSS, swap growth and disk while
@@ -322,6 +324,10 @@ Save the author's JSON (optionally prefixed by `HANDOFF `) as `handoff.json`.
 codex-fleet check-handoff < handoff.json
 codex-fleet delivery engine .codex-fleet/policy.json .codex-fleet/status.json --handoff handoff.json
 ```
+
+Both commands reject `main`. Add `--branch-prefix fleet/` to either command
+to require that literal prefix on pushed branches. The option leaves
+bundle verification unchanged.
 
 Both commands check the full branch tip with `git ls-remote origin`, fetch
 into a temporary ref and verify the fetched commit before removing the ref.

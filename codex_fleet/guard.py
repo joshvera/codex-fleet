@@ -45,6 +45,8 @@ def settings(args: argparse.Namespace) -> tuple[list[Path], Limits]:
 
 
 def prefix_rule(python: Path, runner: Path, roots: list[Path], limits: Limits) -> str:
+    if sys.platform != "darwin":
+        raise ValueError("guard rules require macOS Seatbelt")
     if not roots or not all(p.is_absolute() for p in (python, runner, *roots)):
         raise ValueError("use absolute paths for the interpreter, runner and roots")
     pattern = [str(python), "-I", "-S", "-B", str(runner)]
@@ -62,7 +64,7 @@ def seatbelt(roots: list[Path], command: list[str]) -> list[str]:
     if not roots or not command or command[0].startswith("-"):
         raise ValueError("expected write roots and a command")
     args = ["/usr/bin/sandbox-exec"]
-    grants = []
+    grants = ['(literal "/dev/null")', '(regex #"^/dev/tty[^/]*$")']
     for index, path in enumerate(roots):
         args += ["-D", f"ROOT{index}={path}"]
         grants.append(f'(subpath (param "ROOT{index}"))')

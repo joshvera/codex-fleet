@@ -87,8 +87,10 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("--until", type=int, help="stop at this Unix timestamp (seconds)")
 
     groups.add_parser("check-bundle", help="verify a local bundle handoff from stdin")
-    groups.add_parser("check-handoff", help="verify pushed branch or bundle from stdin")
+    handoff = groups.add_parser("check-handoff", help="verify pushed branch or bundle from stdin")
     delivery = groups.add_parser("delivery", help="recommend a next step for a clean local lane")
+    for sub in (handoff, delivery):
+        sub.add_argument("--branch-prefix", help="require this literal prefix on pushed handoffs")
     delivery.add_argument("name")
     delivery.add_argument("policy", type=Path)
     delivery.add_argument("status", type=Path)
@@ -140,14 +142,17 @@ def dispatch(args: argparse.Namespace) -> None:
         return
 
     if args.group == "check-handoff":
-        emit(verify_handoff(parse(sys.stdin.read().strip().removeprefix("HANDOFF "))))
+        raw = sys.stdin.read().strip().removeprefix("HANDOFF ")
+        emit(verify_handoff(parse(raw), branch_prefix=args.branch_prefix))
         return
 
     if args.group == "delivery":
         tree = Lane(Path.cwd(), args.name)
+        if args.branch_prefix is not None and not args.handoff:
+            raise ValueError("--branch-prefix requires --handoff")
         if args.handoff:
             raw = args.handoff.read_text(encoding="utf-8").strip().removeprefix("HANDOFF ")
-            handoff = verify_handoff(parse(raw))
+            handoff = verify_handoff(parse(raw), branch_prefix=args.branch_prefix)
             head = handoff["head"]
             if (tree.path.exists() or tree.path.is_symlink()) and tree.head(clean=True) != head:
                 raise ValueError("handoff differs from local lane head")
