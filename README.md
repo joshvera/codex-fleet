@@ -251,6 +251,11 @@ authenticate a sender.
   error. Absent entries never imply acknowledgement. Without a snapshot the
   only source is SQLite.
 
+Python integrations can use `with inbox.transaction() as db:` to write
+their own SQLite tables and call `inbox.ingest` or `inbox.ack` atomically.
+Keep these transactions short. Leave commits and rollbacks to the context
+manager and avoid `executescript`, which can commit an open transaction.
+
 Designed for small local queues. Keep stdout draining and the system clock
 stable. Batch timing uses wall time for restart durability. Slow I/O, suspension
 or clock changes can delay notifications. There is no distributed lock, retention
