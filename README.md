@@ -11,7 +11,8 @@ terminal access, pushes and merges.
 Already coordinating several lanes? The [compact delivery loop](#compact-delivery-loop)
 shows how to keep prompts short and check a handoff before review.
 
-New here? Start with [Getting started](#getting-started). The sections after
+New here? Paste the [quick start prompt](#quick-start-ask-claude) into Claude, or
+read [Getting started](#getting-started). The sections after
 it are reference.
 
 ## Getting started
@@ -21,6 +22,36 @@ worktree on its own branch. The **orchestrator** (a Claude Project thread, or
 you) assigns work, reviews the pushed commit, opens the PR and merges.
 **Watch** is a local inbox that tells the orchestrator when a lane finished a
 turn, so nobody polls terminals.
+
+### Quick start: ask Claude
+
+The fastest way in is to let Claude do the setup. Open a thread in your
+Claude Project (or a Claude Code session) that can reach the machine that
+will run the lanes, and paste this prompt, filling in the brackets:
+
+```text
+Set up codex-fleet (https://github.com/joshvera/codex-fleet) for [PROJECT REPO]
+on this machine and orchestrate it for me.
+
+1. Clone codex-fleet next to my project. Check Python 3.11+, Git 2.40+, Twig,
+   the Codex CLI and Rex 1.0.2-preview.2+; tell me what is missing and how to
+   install it. Run its offline demo and tests.
+2. Read its README, "Getting started" and "Layer project rules on top of Fleet".
+   Create the private overlay .codex-fleet/ in my project, excluded through
+   .git/info/exclude, with a policy.json, a queue.json, a NOTES.md log and a
+   CLAUDE.md describing how you will orchestrate. Ask me for anything you
+   cannot infer from my repo's AGENTS.md or CLAUDE.md.
+3. Find Rex with `fleet doctor`. Show me every fleet command with --preview
+   before running it for real.
+4. Start one lane named [LANE] for this task: [TASK]. Write its brief to
+   .codex-fleet/briefs/[LANE].md, launch it, and send it the brief. Ask it to
+   push only fleet/[LANE] and finish each turn with a HANDOFF line.
+5. When it hands off, verify the branch with check-handoff, review the exact
+   commit, and open a PR. Do not merge without my go-ahead.
+```
+
+Claude follows the steps below. Read them to check its work or to do it by
+hand.
 
 ### 1. Install
 
