@@ -336,9 +336,11 @@ the current Rex session. Keep the tab on Codex and leave the keyboard alone
 until the command finishes. It uses Rex `send` and `send-key` separately.
 
 Codex `/btw` opens a side chat while the main turn continues. Fleet refuses
-an existing side chat or an unfamiliar prompt. It captures the reply, checks
-the active side footer again before Ctrl+C, confirms the Archive dialog
-and checks for the main prompt before returning JSON with `lane` and `reply`.
+idle lanes, existing side chats and unfamiliar prompts. It requires a live
+Working indicator before sending. After capturing the reply, Fleet rechecks
+the side footer before Ctrl+C. It only confirms a new Archive dialog
+showing exactly two choices with Cancel visibly selected. Once the main
+prompt returns, Fleet prints JSON with `lane` and `reply`.
 The timeout covers the whole exchange (default 60 seconds, `--timeout` 1–300).
 If the terminal changes or times out, inspect it before retrying. A side
 chat may still be open. Use the same state directory for concurrent callers.

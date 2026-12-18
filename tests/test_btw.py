@@ -12,7 +12,7 @@ from codex_fleet.watch import classify_turn
 MAIN = "• Working (12s • esc to interrupt)\n\n› Ask Codex to do anything\n  ? for shortcuts"
 FOOT = "› Ask Codex to do anything\n  Side from main thread · ctrl+/ to switch · ctrl+c to archive"
 SIDE = "› Progress?\n\n• Testing\n  two cases.\n\n" + FOOT
-DIALOG = "Archive Progress?\n  Cancel   Archive"
+DIALOG = "Archive Progress?\n  › Cancel   Archive"
 
 
 class SideChatTests(unittest.TestCase):
@@ -59,6 +59,35 @@ class SideChatTests(unittest.TestCase):
                 self.ask(screen)
         self.assertEqual(self.commands, [])
 
+    def test_main_can_finish_during_question(self):
+        screen = MAIN.replace(")\n", ")\n  └ Tip: shortcuts\n")
+        idle = MAIN.split("\n", 1)[1]
+        self.assertEqual(self.ask(screen, SIDE, SIDE, DIALOG, idle)["lane"], "engine")
+
+    def test_idle_main_cannot_start_a_side_chat(self):
+        idle = "• Finished.\n\n› Ask Codex to do anything\n  ? for shortcuts"
+        for screen in (idle, MAIN + "\n" + idle):
+            self.clock = 0
+            with self.subTest(screen=screen), self.assertRaisesRegex(ValueError, "busy"):
+                self.ask(screen)
+        self.assertEqual(self.commands, [])
+
+    def test_reply_quoting_confirmation_never_authorizes_keys(self):
+        quoted = SIDE.replace("Testing", "Archive Progress? Cancel Archive")
+        with self.assertRaises(ValueError):
+            self.ask(MAIN, quoted, quoted, quoted)
+        self.assertEqual(self.commands[-1], ["send-key", "ctrl+c"])
+
+    def test_ambiguous_or_wrong_archive_choices_never_authorize_keys(self):
+        for choices in ("› Cancel Delete Archive", "Cancel Archive", "Cancel › Archive",
+                        "› Cancel Archive\nDelete", "› Cancel Archive\n" + DIALOG):
+            self.clock = 0
+            self.commands.clear()
+            with self.subTest(choices=choices):
+                with self.assertRaises(ValueError):
+                    self.ask(MAIN, SIDE, SIDE, "Archive Progress?\n" + choices)
+                self.assertEqual(self.commands[-1], ["send-key", "ctrl+c"])
+
     def test_duplicate_window_refuses_without_input(self):
         self.windows *= 2
         with self.assertRaisesRegex(ValueError, "exactly one"):
@@ -84,6 +113,20 @@ class SideChatTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "timed out"):
             self.ask(MAIN, SIDE, SIDE, DIALOG, SIDE)
         self.assertEqual(self.commands[-1], ["send-key", "right", "enter"])
+
+    def test_unknown_rollout_is_distinct_from_confirmed_main(self):
+        from codex_fleet.rollout import turn_owner
+        root = self.directory / "sessions/2026/12/18"
+        root.mkdir(parents=True)
+        path = root / "rollout-date-main.jsonl"
+        self.assertIsNone(turn_owner(self.directory, "main"))
+        path.write_text("{")
+        self.assertIsNone(turn_owner(self.directory, "main"))
+        for extra, expected in [({}, None), (dict(thread_source="user"), "main"),
+                                (dict(thread_source="tui_side_chat", forked_from_id="parent"), "parent")]:
+            meta = dict(id="main", source="cli", **extra)
+            path.write_text(json.dumps(dict(type="session_meta", payload=meta)))
+            self.assertEqual(turn_owner(self.directory, "main"), expected)
 
     def test_side_rollout_cannot_become_restart_target(self):
         home = self.directory

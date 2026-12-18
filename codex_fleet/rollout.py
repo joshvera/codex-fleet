@@ -61,18 +61,30 @@ def previous(home: Path, worktree: Path, rollout: Path | None) -> Session:
     raise ValueError("no matching Codex rollout for this worktree")
 
 
-def side_parent(home: Path, thread: str) -> str | None:
-    """Identify a fork even when it finishes before its parent's first notification."""
+def turn_owner(home: Path, thread: str) -> str | None:
+    """Return the confirmed main thread, or None for unresolved metadata."""
     pattern = f"rollout-*-{token(thread)}.jsonl"
     for root, glob in (("sessions", "*/*/*/" + pattern), ("archived_sessions", pattern)):
         for path in (home / root).glob(glob):
             try:
                 with path.open("rb") as log:
                     record = json.loads(log.readline())
-            except FileNotFoundError:  # moved to the archive between glob and open
+            except (FileNotFoundError, ValueError):  # moved or still being written
                 continue
-            meta = record.get("payload", {})
-            if (record.get("type") == "session_meta" and meta.get("id") == thread
-                    and meta.get("thread_source") == "tui_side_chat"):
-                return token(meta.get("forked_from_id"))
+            if not isinstance(record, dict) or record.get("type") != "session_meta":
+                continue
+            meta = record.get("payload")
+            if not isinstance(meta, dict) or meta.get("id") != thread:
+                continue
+            if meta.get("thread_source") == "tui_side_chat":
+                parent = meta.get("forked_from_id")
+                return token(parent) if parent and parent != thread else None
+            if (meta.get("source") == "cli" and meta.get("thread_source") == "user"
+                    and not meta.get("forked_from_id")):
+                return thread
     return None
+
+
+def side_parent(home: Path, thread: str) -> str | None:
+    owner = turn_owner(home, thread)
+    return owner if owner != thread else None

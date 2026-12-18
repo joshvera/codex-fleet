@@ -34,6 +34,30 @@ def main_visible(screen: str) -> bool:
             and ARCHIVE not in tail and "side from main thread" not in tail)
 
 
+def busy_main(screen: str) -> bool:
+    if not main_visible(screen):
+        return False
+    # Only the live status immediately above the composer counts, never scrollback.
+    composer = list(PROMPT.finditer(screen))[-1]
+    rows = screen[:composer.start()].rstrip().splitlines()
+    if rows and rows[-1].lstrip().startswith("└ Tip:"):
+        rows.pop()
+    return bool(rows and re.fullmatch(r"• Working \([^()]+ • esc to interrupt\)", rows[-1].strip()))
+
+
+def archive_dialog(before: str, current: str) -> bool:
+    """Require a new, unambiguous modal with Cancel visibly selected."""
+    if side_visible(current) or main_visible(current):
+        return False
+    rows = [row.strip() for row in current.splitlines()[-10:] if row.strip()]
+    titles = [i for i, row in enumerate(rows) if re.fullmatch(r"Archive .+\?", row)]
+    if len(rows) < 2 or titles != [len(rows) - 2]:
+        return False
+    if rows[-2] in before:
+        return False
+    return bool(re.fullmatch(r"(?:›\s+Cancel|\[Cancel\])\s+Archive", rows[-1]))
+
+
 def answer(screen: str, question: str) -> str | None:
     if not side_visible(screen):
         return None
@@ -96,8 +120,8 @@ def ask(executable: str, name: str, question: str, session: str | None,
         except BlockingIOError:
             raise ValueError("another btw is active for this lane") from None
         screen = capture()
-        if not main_visible(screen):
-            raise ValueError("side chat already open or main Codex prompt unavailable")
+        if not busy_main(screen):
+            raise ValueError("side chat already open or busy main Codex prompt unavailable")
         question = question.strip()
         call("send", *target, "--", "/btw " + question)
         call("send-key", *target, "enter")
@@ -118,9 +142,11 @@ def ask(executable: str, name: str, question: str, session: str | None,
             current = capture()
             if main_visible(current):
                 raise ValueError("returned to main without an archive confirmation")
-            dialog = " ".join(current.splitlines()[-10:])
-            if re.search(r"Archive .+?\?.*?\bCancel\b.*?\bArchive\b", dialog):
-                break
+            if current == screen:
+                continue
+            if not archive_dialog(screen, current):
+                raise ValueError("ambiguous archive confirmation; inspect the lane")
+            break
         call("send-key", *target, "right", "enter")
         while True:
             pause()
