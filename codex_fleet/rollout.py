@@ -34,6 +34,8 @@ def previous(home: Path, worktree: Path, rollout: Path | None) -> Session:
             meta = first.get("payload", {})
             if first.get("type") != "session_meta" or meta.get("cwd") != str(worktree):
                 continue
+            if meta.get("thread_source") == "tui_side_chat":
+                continue
             mode = report = None
             for number, line in enumerate(log, 2):
                 try:
@@ -57,3 +59,20 @@ def previous(home: Path, worktree: Path, rollout: Path | None) -> Session:
                 raise ValueError("unknown or unrestricted session permissions; launch explicitly")
             return Session(token(meta.get("id")), path, mode == "read-only", report)
     raise ValueError("no matching Codex rollout for this worktree")
+
+
+def side_parent(home: Path, thread: str) -> str | None:
+    """Identify a fork even when it finishes before its parent's first notification."""
+    pattern = f"rollout-*-{token(thread)}.jsonl"
+    for root, glob in (("sessions", "*/*/*/" + pattern), ("archived_sessions", pattern)):
+        for path in (home / root).glob(glob):
+            try:
+                with path.open("rb") as log:
+                    record = json.loads(log.readline())
+            except FileNotFoundError:  # moved to the archive between glob and open
+                continue
+            meta = record.get("payload", {})
+            if (record.get("type") == "session_meta" and meta.get("id") == thread
+                    and meta.get("thread_source") == "tui_side_chat"):
+                return token(meta.get("forked_from_id"))
+    return None
