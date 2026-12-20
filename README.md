@@ -492,7 +492,13 @@ wake, and ack each exact ID once it is handled.
 
 Set `FLEET_LISTENER_PATTERN` if the listener is not started as
 `codex-fleet watch run`, and `FLEET_PYTHON` if `python3` cannot import
-`codex_fleet`. Keep the 30-minute `reconcile` line, or a periodic check of your
+`codex_fleet`.
+
+An empty inbox does not mean every obligation is met. A lane can finish a turn
+that nobody answered, or a sent prompt can sit in a composer and start no turn.
+Set `FLEET_FLAGS_COMMAND` to a check of your own that prints one line per open
+obligation; the hook runs it last and blocks while it prints anything. Keep that
+check read-only, because the hook runs it on every turn end. Keep the 30-minute `reconcile` line, or a periodic check of your
 own, as a backstop for events that never reached the inbox.
 
 Python integrations can use `with inbox.transaction() as db:` to write

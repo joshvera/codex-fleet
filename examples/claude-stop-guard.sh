@@ -10,6 +10,10 @@
 #   FLEET_LISTENER_PATTERN      pgrep -f pattern for the listener
 #                               (default: "codex-fleet watch run")
 #   FLEET_PYTHON                interpreter with codex-fleet installed (default: python3)
+#   FLEET_FLAGS_COMMAND         optional shell command run last; every non-empty line
+#                               it prints is an open obligation (a lane that ended a
+#                               turn with no reply, a dispatch that started no turn)
+#                               and blocks the turn end until it prints nothing
 set -u
 input=$(cat)
 py=${FLEET_PYTHON:-python3}
@@ -30,4 +34,11 @@ pending=$("$py" -m codex_fleet $state watch pending 2>/dev/null | "$py" -c 'impo
 
 pgrep -f "${FLEET_LISTENER_PATTERN:-codex-fleet watch run}" >/dev/null \
   || block "No watch listener is running. Start it in the background, then end the turn."
+
+if [ -n "${FLEET_FLAGS_COMMAND:-}" ]; then
+  flags=$(sh -c "$FLEET_FLAGS_COMMAND" 2>/dev/null | grep -v '^[[:space:]]*$' | head -n 20) \
+    || flags=""
+  [ -n "$flags" ] && block "Open obligations; act on each, then end the turn:
+$flags"
+fi
 exit 0

@@ -25,13 +25,15 @@ class StopGuardTests(unittest.TestCase):
         self.addCleanup(self.listener.wait)
         self.addCleanup(self.listener.kill)
 
-    def guard(self, session=SESSION, pattern=None):
+    def guard(self, session=SESSION, pattern=None, flags=None):
         env = dict(os.environ,
                    FLEET_ORCHESTRATOR_SESSION=SESSION,
                    FLEET_STATE=str(self.state),
                    FLEET_LISTENER_PATTERN=pattern or self.marker,
                    FLEET_PYTHON=sys.executable,
                    PYTHONPATH=str(ROOT))
+        if flags is not None:
+            env["FLEET_FLAGS_COMMAND"] = flags
         done = subprocess.run(["/bin/sh", str(GUARD)], input=json.dumps({"session_id": session}),
                               capture_output=True, text=True, env=env, check=True)
         return json.loads(done.stdout) if done.stdout.strip() else None
@@ -66,6 +68,20 @@ class StopGuardTests(unittest.TestCase):
     def test_other_sessions_pass_through(self):
         self.ingest("agent:engine:turn2")
         self.assertIsNone(self.guard(session="someone-else"))
+
+    def test_flags_command_output_blocks_turn_end(self):
+        verdict = self.guard(flags="printf 'NOT STARTED engine\\nANSWER DIRECTION\\n'")
+        self.assertEqual(verdict["decision"], "block")
+        self.assertIn("NOT STARTED engine", verdict["reason"])
+        self.assertIn("ANSWER DIRECTION", verdict["reason"])
+
+    def test_silent_flags_command_allows_turn_end(self):
+        self.assertIsNone(self.guard(flags="printf '\\n'"))
+
+    def test_inbox_check_runs_before_flags(self):
+        self.ingest("agent:engine:turn2")
+        verdict = self.guard(flags="echo QUEUED WORK engine")
+        self.assertIn("1 unhandled", verdict["reason"])
 
 
 if __name__ == "__main__":
