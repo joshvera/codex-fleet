@@ -474,6 +474,27 @@ authenticate a sender.
   error. Absent entries never imply acknowledgement. Without a snapshot the
   only source is SQLite.
 
+### Holding an orchestrator turn open
+
+A wake says that work arrived. It does not stop an orchestrator from ending a
+turn with older items still pending, or with no listener running to wake it
+again. Either way the handoff waits until someone looks.
+[`examples/claude-stop-guard.sh`](examples/claude-stop-guard.sh) is a Claude Code
+Stop hook that refuses to end the orchestrator's turn while `watch pending` is
+non-empty or while no listener process is running. Other sessions pass through.
+On every turn, drain all pending items, not just the batch that caused the
+wake, and ack each exact ID once it is handled.
+
+```json
+{"hooks": {"Stop": [{"hooks": [{"type": "command",
+  "command": "FLEET_ORCHESTRATOR_SESSION=<session id> FLEET_STATE=<state dir> /path/to/claude-stop-guard.sh"}]}]}}
+```
+
+Set `FLEET_LISTENER_PATTERN` if the listener is not started as
+`codex-fleet watch run`, and `FLEET_PYTHON` if `python3` cannot import
+`codex_fleet`. Keep the 30-minute `reconcile` line, or a periodic check of your
+own, as a backstop for events that never reached the inbox.
+
 Python integrations can use `with inbox.transaction() as db:` to write
 their own SQLite tables and call `inbox.ingest` or `inbox.ack` atomically.
 Keep these transactions short. Leave commits and rollbacks to the context
